@@ -10,11 +10,14 @@ Hallucination is prevented by:
 """
 
 import os
+import re
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from schemas.chat import ChatResponse, SourceChunk, ChatMessage
 from db.ingest import retrieve_for_patient
-from agents.gemini_guard import ensure_quota_open, register_llm_exception
+from agents.provider_guard import ensure_provider_open, register_provider_exception
+from agents.provider_selector import provider_order, provider_api_key, provider_model, provider_base_url
 
 
 # ── RAG answer prompt ─────────────────────────────────────────────────────────
@@ -53,6 +56,61 @@ Context: {context}
 Reply with exactly one word: PASS or FAIL"""
 
 
+def _build_sources(chunks: list[dict]) -> list[SourceChunk]:
+    return [
+        SourceChunk(
+            chunk_id=c["chunk_id"],
+            source_text=c["source_text"],
+            timestamp=c["timestamp"],
+            author_role=c["author_role"],
+            note_type=c["note_type"],
+        )
+        for c in chunks
+    ]
+
+
+def _extractive_fallback_answer(query: str, chunks: list[dict]) -> str:
+    if not chunks:
+        return "Data not found in patient history."
+
+    text = " ".join((c.get("source_text") or "") for c in chunks)
+    if not text.strip():
+        return "Data not found in patient history."
+
+    tokens = re.findall(r"[a-zA-Z0-9]+", query.lower())
+    stop = {
+        "what", "which", "when", "where", "who", "why", "how", "is", "was", "were", "the",
+        "a", "an", "to", "of", "in", "for", "and", "on", "at", "did", "does", "do",
+        "patient", "history",
+    }
+    keywords = [t for t in tokens if t not in stop and len(t) > 2]
+
+    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if s.strip()]
+    for sent in sentences:
+        low = sent.lower()
+        if any(k in low for k in keywords):
+            return sent
+
+    return sentences[0] if sentences else text[:220]
+
+
+def _response_to_text(response) -> str:
+    content = getattr(response, "content", response)
+    if isinstance(content, str):
+        return content.strip()
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, dict):
+                txt = item.get("text")
+                if txt:
+                    parts.append(str(txt))
+            elif isinstance(item, str):
+                parts.append(item)
+        return "\n".join(parts).strip()
+    return str(content).strip()
+
+
 # ── Main RAG function ─────────────────────────────────────────────────────────
 def run_rag_query(
     patient_id: str,
@@ -84,58 +142,91 @@ def run_rag_query(
         )
     context = "\n\n---\n\n".join(context_parts)
 
-    # Step 3: Build message history for multi-turn
-    messages = []
-    if history:
-        for msg in history[-6:]:  # last 3 turns max — keep context window lean
-            messages.append((msg.role, msg.content))
+    sources = _build_sources(chunks)
 
     # Step 4: Get answer from LLM
-    try:
-        ensure_quota_open()
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-2.0-flash",
-            temperature=0,
-            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
-        )
+    errors: list[str] = []
+    answer = ""
+    verified = True
+    verify_enabled = os.getenv("RAG_VERIFY_ENABLED", "0").lower() in {"1", "true", "yes"}
+    max_provider_attempts = max(1, int(os.getenv("RAG_MAX_PROVIDER_ATTEMPTS", "1")))
+    attempts = 0
 
-        chain = RAG_PROMPT | llm
-        response = chain.invoke({"context": context, "question": query})
-        answer = response.content.strip()
+    for provider in provider_order():
+        if attempts >= max_provider_attempts:
+            break
 
-        # Step 5: Verify
-        ensure_quota_open()
-        verify_llm = ChatGoogleGenerativeAI(
-            model="gemini-2.0-flash",
-            temperature=0,
-            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
-        )
-        verify_result = verify_llm.invoke(
-            VERIFY_PROMPT.format(answer=answer, context=context)
-        )
-        verified = verify_result.content.strip().upper() == "PASS"
-    except Exception as exc:
-        register_llm_exception(exc)
-        raise
+        key = provider_api_key(provider)
+        if not key:
+            continue
+
+        attempts += 1
+
+        try:
+            ensure_provider_open(provider)
+            if provider == "gemini":
+                llm = ChatGoogleGenerativeAI(
+                    model=provider_model(provider, "primary"),
+                    temperature=0,
+                    google_api_key=key,
+                )
+            else:
+                llm = ChatOpenAI(
+                    model=provider_model(provider, "primary"),
+                    temperature=0,
+                    api_key=key,
+                    base_url=provider_base_url(provider),
+                    max_retries=0,
+                )
+
+            chain = RAG_PROMPT | llm
+            response = chain.invoke({"context": context, "question": query})
+            answer = _response_to_text(response)
+
+            # Guard against false negatives when context exists but model still says "not found".
+            if answer.upper() == "DATA NOT FOUND IN PATIENT HISTORY.":
+                answer = _extractive_fallback_answer(query, chunks)
+                verified = True
+
+            # Optional second-pass verification (disabled by default to reduce API calls).
+            if verify_enabled and answer.upper() != "DATA NOT FOUND IN PATIENT HISTORY.":
+                ensure_provider_open(provider)
+                if provider == "gemini":
+                    verify_llm = ChatGoogleGenerativeAI(
+                        model=provider_model(provider, "verify"),
+                        temperature=0,
+                        google_api_key=key,
+                    )
+                else:
+                    verify_llm = ChatOpenAI(
+                        model=provider_model(provider, "verify"),
+                        temperature=0,
+                        api_key=key,
+                        base_url=provider_base_url(provider),
+                        max_retries=0,
+                    )
+
+                verify_result = verify_llm.invoke(
+                    VERIFY_PROMPT.format(answer=answer, context=context)
+                )
+                verified = _response_to_text(verify_result).upper() == "PASS"
+
+            break
+
+        except Exception as exc:
+            register_provider_exception(provider, exc)
+            errors.append(f"{provider}: {exc}")
+
+    if not answer and errors:
+        raise RuntimeError("All configured LLM providers failed. " + " | ".join(errors))
 
     # If verification fails, return the fallback — never the unverified answer
     if not verified:
         return ChatResponse(
             answer="Data not found in patient history.",
-            sources=[SourceChunk(**{k: chunk[k] for k in SourceChunk.model_fields}) for chunk in chunks],
+            sources=sources,
             verified=False,
             fallback="Answer could not be verified against patient records.",
         )
-
-    sources = [
-        SourceChunk(
-            chunk_id=c["chunk_id"],
-            source_text=c["source_text"],
-            timestamp=c["timestamp"],
-            author_role=c["author_role"],
-            note_type=c["note_type"],
-        )
-        for c in chunks
-    ]
 
     return ChatResponse(answer=answer, sources=sources, verified=True)

@@ -8,8 +8,10 @@ Does NOT let the LLM invent prose — it only formats pre-extracted data.
 import os
 import json
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
-from agents.gemini_guard import ensure_quota_open, register_llm_exception
+from agents.provider_guard import ensure_provider_open, register_provider_exception
+from agents.provider_selector import provider_order, provider_api_key, provider_model, provider_base_url
 
 
 def _render_timeline_table(formatted: list[dict]) -> str:
@@ -78,20 +80,35 @@ def generate_timeline(structured_events: list[dict]) -> str:
             "author":      e.get("author_role", ""),
         })
 
-    try:
-        ensure_quota_open()
-        llm = ChatGoogleGenerativeAI(
-            model="gemini-2.0-flash",   # cheaper model — this is just formatting
-            temperature=0,
-            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
-        )
-        chain = TIMELINE_PROMPT | llm
-        response = chain.invoke({"events": json.dumps(formatted, indent=2)})
-        content = (response.content or "").strip()
-        if content:
-            return content
-    except Exception as exc:
-        register_llm_exception(exc)
-        pass
+    for provider in provider_order():
+        key = provider_api_key(provider)
+        if not key:
+            continue
+
+        try:
+            ensure_provider_open(provider)
+            if provider == "gemini":
+                llm = ChatGoogleGenerativeAI(
+                    model=provider_model(provider, "timeline"),
+                    temperature=0,
+                    google_api_key=key,
+                )
+            else:
+                llm = ChatOpenAI(
+                    model=provider_model(provider, "timeline"),
+                    temperature=0,
+                    api_key=key,
+                    base_url=provider_base_url(provider),
+                    max_retries=0,
+                )
+
+            chain = TIMELINE_PROMPT | llm
+            response = chain.invoke({"events": json.dumps(formatted, indent=2)})
+            content = (response.content or "").strip()
+            if content:
+                return content
+        except Exception as exc:
+            register_provider_exception(provider, exc)
+            continue
 
     return _render_timeline_table(formatted)

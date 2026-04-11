@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { labs as defaultLabs, notes, statusStyles } from '../../data/dashboardData'
-import { addPatientLab, addPatientMedication } from '../../services/patientApi'
+import { addPatientLab, addPatientMedication, generatePatientSummary } from '../../services/patientApi'
+import useTranslation from '../../hooks/useTranslation'
 
 function DashboardContent({ patient, onPatientUpdated }) {
+  const { t } = useTranslation()
   const [showMedicationForm, setShowMedicationForm] = useState(false)
   const [savingMedication, setSavingMedication] = useState(false)
   const [medicationError, setMedicationError] = useState('')
@@ -21,6 +23,11 @@ function DashboardContent({ patient, onPatientUpdated }) {
     reference: '',
     status: 'resulted',
   })
+  const [summaryLoading, setSummaryLoading] = useState(false)
+  const [summaryError, setSummaryError] = useState('')
+  const [summaryData, setSummaryData] = useState(null)
+  const [completedNextActions, setCompletedNextActions] = useState({})
+  const [isSummaryModalOpen, setIsSummaryModalOpen] = useState(false)
 
   const vitals = useMemo(() => {
     const history = Array.isArray(patient?.vitalsHistory) ? patient.vitalsHistory : []
@@ -32,6 +39,36 @@ function DashboardContent({ patient, onPatientUpdated }) {
 
   const bpText = vitals?.bpSystolic && vitals?.bpDiastolic ? `${vitals.bpSystolic}/${vitals.bpDiastolic}` : '--/--'
   const o2Text = vitals?.spo2 ? `${vitals.spo2}%` : '--%'
+  const hrText = vitals?.hr ? `${vitals.hr}` : '--'
+  const rrText = vitals?.rr ? `${vitals.rr}` : '--'
+  const tempText = vitals?.temp ? `${vitals.temp}°C` : '--°C'
+  
+  // Helper to determine vital sign status color
+  const getVitalStatusColor = (type, value) => {
+    if (!value) return 'text-slate-400'
+    const numValue = Number(value)
+    
+    switch (type) {
+      case 'hr': // Heart rate: normal 60-100
+        if (numValue < 60 || numValue > 100) return 'text-error'
+        if (numValue < 70 || numValue > 90) return 'text-orange-500'
+        return 'text-green-600'
+      case 'rr': // Respiratory rate: normal 12-20
+        if (numValue < 12 || numValue > 20) return 'text-error'
+        if (numValue < 14 || numValue > 18) return 'text-orange-500'
+        return 'text-green-600'
+      case 'temp': // Temperature: normal 36.5-37.5
+        if (numValue < 36 || numValue > 38) return 'text-error'
+        if (numValue < 36.5 || numValue > 37.5) return 'text-orange-500'
+        return 'text-green-600'
+      case 'o2': // SpO2: normal > 95
+        if (numValue < 90) return 'text-error'
+        if (numValue < 95) return 'text-orange-500'
+        return 'text-green-600'
+      default:
+        return 'text-slate-600'
+    }
+  }
 
   const riskLevel = String(patient?.riskLevel || '').toLowerCase()
   const currentStatus = String(patient?.currentStatus || '').toLowerCase()
@@ -95,6 +132,33 @@ function DashboardContent({ patient, onPatientUpdated }) {
     critical: typeof item.critical === 'boolean' ? item.critical : item.status === 'critical',
   }))
 
+  useEffect(() => {
+    setSummaryData(null)
+    setSummaryError('')
+    setCompletedNextActions({})
+    setIsSummaryModalOpen(false)
+  }, [patient?._id])
+
+  const structuredSummary = useMemo(() => {
+    const structured = summaryData?.structured
+
+    return {
+      overview: structured?.overview || {
+        patientName,
+        riskLevel: patient?.riskLevel || 'unknown',
+        currentStatus: patient?.currentStatus || 'Under review',
+        primaryCondition: patient?.primaryDiagnosis || patient?.diagnosis || 'Not specified',
+        keyIssue: patient?.criticalReason || patient?.symptoms || 'No major issue documented',
+        generatedAt: new Date().toLocaleString(),
+        source: summaryData?.source || 'unknown',
+      },
+      followups: Array.isArray(structured?.followups) ? structured.followups : [],
+      counts: {
+        followups: Array.isArray(structured?.followups) ? structured.followups.length : 0,
+      },
+    }
+  }, [summaryData, patient, patientName])
+
   async function handleMedicationAdd(event) {
     event.preventDefault()
     if (!patient?._id) return
@@ -133,6 +197,30 @@ function DashboardContent({ patient, onPatientUpdated }) {
     }
   }
 
+  async function handleGenerateSummary() {
+    if (!patient?._id) return
+
+    setSummaryLoading(true)
+    setSummaryError('')
+
+    try {
+      const result = await generatePatientSummary(patient._id)
+      setSummaryData(result?.data || null)
+      setCompletedNextActions({})
+    } catch (requestError) {
+      setSummaryError(requestError.message || 'Unable to generate summary')
+    } finally {
+      setSummaryLoading(false)
+    }
+  }
+
+  function toggleNextAction(index) {
+    setCompletedNextActions((prev) => ({
+      ...prev,
+      [index]: !prev[index],
+    }))
+  }
+
   if (!patient) {
     return (
       <div className="flex flex-1 items-center justify-center bg-surface-bright p-8">
@@ -142,10 +230,11 @@ function DashboardContent({ patient, onPatientUpdated }) {
   }
 
   return (
-    <div className="no-scrollbar flex-1 overflow-y-auto bg-surface-bright px-3 py-4 text-[13px] md:px-5 md:py-5 md:text-sm xl:px-6 xl:py-6">
+    <>
+      <div className="no-scrollbar flex-1 overflow-y-auto bg-surface-bright px-3 py-4 text-[13px] md:px-5 md:py-5 md:text-sm xl:px-6 xl:py-6">
       <div className="mx-auto w-full max-w-[1200px]">
         <div className="mb-6 flex flex-col items-start gap-4 xl:flex-row">
-          <div className="flex flex-1 items-center gap-4 rounded-xl border border-white bg-surface-container-lowest p-5 shadow-[0_8px_32px_rgba(0,0,0,0.02)] md:gap-8 md:p-8">
+          <div className="flex w-full flex-1 flex-col items-start gap-4 rounded-xl border border-white bg-surface-container-lowest p-4 shadow-[0_8px_32px_rgba(0,0,0,0.02)] sm:flex-row sm:items-center sm:p-5 md:gap-8 md:p-8">
             <div className="relative">
               <div
                 aria-label="Patient avatar"
@@ -202,10 +291,91 @@ function DashboardContent({ patient, onPatientUpdated }) {
                   <span className="font-semibold">Symptoms:</span> {symptomsText}
                 </p>
               </div>
+
+              <div className="mt-3 rounded-lg border border-primary/20 bg-primary-fixed/20 p-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Doctor AI Assistant</p>
+                    <p className="text-xs text-slate-600 md:text-sm">Generate care summary and next tasks from labs + medications.</p>
+                  </div>
+                  <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+                    {summaryData ? (
+                      <button
+                        type="button"
+                        onClick={() => setIsSummaryModalOpen(true)}
+                        className="w-full rounded-lg border border-primary/30 bg-white px-3 py-2 text-xs font-bold uppercase tracking-wide text-primary sm:w-auto"
+                      >
+                        {t('dashboard.viewMore')}
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={handleGenerateSummary}
+                      disabled={summaryLoading}
+                      className="w-full rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wide text-white disabled:opacity-60 sm:w-auto"
+                    >
+                      {summaryLoading ? 'Generating...' : 'Get Summary'}
+                    </button>
+                  </div>
+                </div>
+
+                {summaryError ? <p className="mt-2 text-xs font-semibold text-error md:text-sm">{summaryError}</p> : null}
+
+                {summaryData ? (
+                  <div className="mt-3 space-y-2 rounded-lg bg-white/70 p-3">
+                    <div>
+                      <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Clinical Summary</p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-700 md:text-sm">{summaryData.clinicalSummary || 'No summary generated.'}</p>
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-primary">✓ Completed</p>
+                        {Array.isArray(summaryData.actionsDone) && summaryData.actionsDone.length > 0 ? (
+                          <ul className="mt-1 space-y-1 text-xs text-slate-700 md:text-sm">
+                            {summaryData.actionsDone.slice(0, 2).map((action, index) => (
+                              <li key={`done-${index}`} className="flex gap-2">
+                                <span className="mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary" />
+                                <span>{action}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1 text-xs text-slate-600 md:text-sm italic">No actions yet</p>
+                        )}
+                      </div>
+
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-primary">→ Next Actions</p>
+                        {Array.isArray(summaryData.nextActions) && summaryData.nextActions.length > 0 ? (
+                          <ul className="mt-1 space-y-1 text-xs text-slate-700 md:text-sm">
+                            {summaryData.nextActions.slice(0, 2).map((action, index) => (
+                              <li key={`next-${index}`} className="flex gap-2">
+                                <span className="mt-1 h-1.5 w-1.5 flex-shrink-0 rounded-full bg-secondary" />
+                                <span>{action}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1 text-xs text-slate-600 md:text-sm italic">None planned</p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-1 border-t border-slate-200 pt-2 text-[10px] text-slate-500">
+                      <span className="font-semibold uppercase tracking-wide">
+                        Source: {summaryData.source === 'model' ? '🤖 AI Generated' : '📋 Fallback'}
+                      </span>
+                      {summaryData.reason && <span className="italic">{summaryData.reason}</span>}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
 
-          <div className="grid w-full grid-cols-2 gap-3 xl:w-[300px] xl:gap-3">
+          <div className="grid w-full grid-cols-2 gap-3 xl:w-[300px] xl:grid-cols-2 xl:gap-3">
+            {/* Blood Pressure */}
             <div className="rounded-xl border border-white bg-surface-container-lowest p-4 shadow-sm xl:p-5">
               <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">BP (mmHg)</p>
               <div className="flex items-end justify-between">
@@ -213,34 +383,66 @@ function DashboardContent({ patient, onPatientUpdated }) {
                 <span className="material-symbols-outlined text-lg text-error">trending_up</span>
               </div>
             </div>
+
+            {/* O2 Saturation */}
             <div className="rounded-xl border border-white bg-surface-container-lowest p-4 shadow-sm xl:p-5">
               <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">O2 Sat (%)</p>
               <div className="flex items-end justify-between">
-                <span className="text-xl font-black text-on-surface md:text-2xl">{o2Text}</span>
+                <span className={`text-xl font-black md:text-2xl ${getVitalStatusColor('o2', vitals?.spo2)}`}>{o2Text}</span>
                 <span className="material-symbols-outlined text-lg text-error">trending_down</span>
               </div>
             </div>
+
+            {/* Heart Rate */}
+            <div className="rounded-xl border border-white bg-surface-container-lowest p-4 shadow-sm xl:p-5">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">HR (bpm)</p>
+              <div className="flex items-end justify-between">
+                <span className={`text-xl font-black md:text-2xl ${getVitalStatusColor('hr', vitals?.hr)}`}>{hrText}</span>
+                <span className="material-symbols-outlined text-lg text-primary">favorite</span>
+              </div>
+            </div>
+
+            {/* Respiratory Rate */}
+            <div className="rounded-xl border border-white bg-surface-container-lowest p-4 shadow-sm xl:p-5">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">RR (rpm)</p>
+              <div className="flex items-end justify-between">
+                <span className={`text-xl font-black md:text-2xl ${getVitalStatusColor('rr', vitals?.rr)}`}>{rrText}</span>
+                <span className="material-symbols-outlined text-lg text-secondary">lungs</span>
+              </div>
+            </div>
+
+            {/* Temperature */}
+            <div className="rounded-xl border border-white bg-surface-container-lowest p-4 shadow-sm xl:p-5">
+              <p className="mb-2 text-[10px] font-bold uppercase tracking-widest text-slate-400">Temp (°C)</p>
+              <div className="flex items-end justify-between">
+                <span className={`text-xl font-black md:text-2xl ${getVitalStatusColor('temp', vitals?.temp)}`}>{tempText}</span>
+                <span className="material-symbols-outlined text-lg text-orange-500">thermostat</span>
+              </div>
+            </div>
+
+            {/* Fill for 6-column grid at XL */}
+            <div className="hidden xl:block" />
           </div>
         </div>
 
         <div className="grid grid-cols-1 gap-5 xl:grid-cols-3 xl:gap-6">
           <div className="flex min-h-[360px] flex-col xl:col-span-2">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-headline text-base font-bold tracking-tight text-primary md:text-lg">Active Medications</h3>
+              <h3 className="font-headline text-base font-bold tracking-tight text-primary md:text-lg">{t('dashboard.medication')} ({medications.length})</h3>
               <button
                 type="button"
                 onClick={() => setShowMedicationForm((value) => !value)}
                 className="rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wide text-white"
               >
-                {showMedicationForm ? 'Close' : 'Add Medication'}
+                {showMedicationForm ? t('common.close') : `${t('common.save')} ${t('dashboard.medication')}`}
               </button>
             </div>
 
             {showMedicationForm ? (
               <form className="mb-4 grid grid-cols-1 gap-2 rounded-xl border border-white bg-surface-container-lowest p-4 md:grid-cols-4" onSubmit={handleMedicationAdd}>
-                <input value={medForm.name} onChange={(event) => setMedForm((prev) => ({ ...prev, name: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder="Medication" required />
-                <input value={medForm.dose} onChange={(event) => setMedForm((prev) => ({ ...prev, dose: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder="Dose" required />
-                <input value={medForm.frequency} onChange={(event) => setMedForm((prev) => ({ ...prev, frequency: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder="Frequency" required />
+                <input value={medForm.name} onChange={(event) => setMedForm((prev) => ({ ...prev, name: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder={t('dashboard.medication')} required />
+                <input value={medForm.dose} onChange={(event) => setMedForm((prev) => ({ ...prev, dose: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder={t('dashboard.dose')} required />
+                <input value={medForm.frequency} onChange={(event) => setMedForm((prev) => ({ ...prev, frequency: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder={t('dashboard.frequency')} required />
                 <div className="flex gap-2">
                   <select value={medForm.status} onChange={(event) => setMedForm((prev) => ({ ...prev, status: event.target.value }))} className="flex-1 rounded-lg bg-surface-container-low px-3 py-2 text-sm">
                     <option value="active">active</option>
@@ -248,7 +450,7 @@ function DashboardContent({ patient, onPatientUpdated }) {
                     <option value="paused">paused</option>
                   </select>
                   <button type="submit" disabled={savingMedication} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold text-white disabled:opacity-60">
-                    {savingMedication ? 'Adding...' : 'Add'}
+                    {savingMedication ? `${t('common.loading')}...` : t('common.save')}
                   </button>
                 </div>
                 {medicationError ? <p className="text-sm font-semibold text-error md:col-span-4">{medicationError}</p> : null}
@@ -265,7 +467,7 @@ function DashboardContent({ patient, onPatientUpdated }) {
 
               <div className="flex-1 overflow-y-auto">
                 {medicationRows.length === 0 ? (
-                  <p className="px-6 py-6 text-sm text-slate-500">No medications added yet.</p>
+                  <p className="px-6 py-6 text-sm text-slate-500">{t('common.noPatients').replace('patients', 'medications')}</p>
                 ) : (
                   medicationRows.map((med, idx) => (
                     <div
@@ -289,22 +491,22 @@ function DashboardContent({ patient, onPatientUpdated }) {
 
           <div className="flex min-h-[360px] flex-col">
             <div className="mb-4 flex items-center justify-between">
-              <h3 className="font-headline text-base font-bold tracking-tight text-primary md:text-lg">Latest Labs</h3>
+              <h3 className="font-headline text-base font-bold tracking-tight text-primary md:text-lg">{t('dashboard.lab')}</h3>
               <button
                 type="button"
                 onClick={() => setShowLabForm((value) => !value)}
                 className="rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wide text-white"
               >
-                {showLabForm ? 'Close' : 'Add Lab'}
+                {showLabForm ? t('common.close') : `${t('common.save')} ${t('dashboard.lab')}`}
               </button>
             </div>
 
             {showLabForm ? (
               <form className="mb-4 grid grid-cols-1 gap-2 rounded-xl border border-white bg-surface-container-lowest p-4" onSubmit={handleLabAdd}>
-                <input value={labForm.test} onChange={(event) => setLabForm((prev) => ({ ...prev, test: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder="Lab/Test name" required />
-                <input value={labForm.result} onChange={(event) => setLabForm((prev) => ({ ...prev, result: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder="Result" required />
+                <input value={labForm.test} onChange={(event) => setLabForm((prev) => ({ ...prev, test: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder={`${t('dashboard.lab')} ${t('common.view')}`} required />
+                <input value={labForm.result} onChange={(event) => setLabForm((prev) => ({ ...prev, result: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder={t('dashboard.details')} required />
                 <div className="grid grid-cols-2 gap-2">
-                  <input value={labForm.reference} onChange={(event) => setLabForm((prev) => ({ ...prev, reference: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder="Unit/Reference" />
+                  <input value={labForm.reference} onChange={(event) => setLabForm((prev) => ({ ...prev, reference: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm" placeholder={t('common.view')} />
                   <select value={labForm.status} onChange={(event) => setLabForm((prev) => ({ ...prev, status: event.target.value }))} className="rounded-lg bg-surface-container-low px-3 py-2 text-sm">
                     <option value="resulted">resulted</option>
                     <option value="pending">pending</option>
@@ -312,7 +514,7 @@ function DashboardContent({ patient, onPatientUpdated }) {
                   </select>
                 </div>
                 <button type="submit" disabled={savingLab} className="rounded-lg bg-primary px-3 py-2 text-xs font-bold uppercase tracking-wide text-white disabled:opacity-60">
-                  {savingLab ? 'Adding...' : 'Add Lab Result'}
+                  {savingLab ? `${t('common.loading')}...` : `${t('common.save')} ${t('dashboard.lab')}`}
                 </button>
                 {labError ? <p className="text-sm font-semibold text-error">{labError}</p> : null}
               </form>
@@ -363,6 +565,115 @@ function DashboardContent({ patient, onPatientUpdated }) {
         </div>
       </div>
     </div>
+
+      {isSummaryModalOpen && summaryData ? (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/35 p-0 backdrop-blur-sm sm:p-4 md:items-center"
+          onClick={() => setIsSummaryModalOpen(false)}
+        >
+          <div
+            className="h-[90vh] w-full overflow-hidden rounded-t-2xl border border-white/60 bg-white shadow-2xl sm:h-auto sm:max-h-[92vh] sm:max-w-4xl sm:rounded-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="sticky top-0 z-10 flex items-start justify-between border-b border-slate-100 bg-gradient-to-r from-primary-fixed/50 to-surface-container-low px-4 py-3 sm:px-5 sm:py-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-primary">Full Clinical AI Brief</p>
+                <h3 className="mt-1 font-headline text-base font-extrabold text-on-surface sm:text-lg md:text-xl">{structuredSummary.overview.patientName}</h3>
+                <p className="mt-1 text-xs text-slate-600 md:text-sm">Generated: {structuredSummary.overview.generatedAt || '--'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsSummaryModalOpen(false)}
+                className="rounded-lg bg-surface-container-high px-3 py-2 text-xs font-bold uppercase tracking-wide text-on-surface"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="max-h-[calc(90vh-74px)] overflow-y-auto p-3 sm:max-h-[calc(92vh-78px)] sm:p-5">
+              <div className="grid gap-2 sm:gap-3 md:grid-cols-3">
+                <div className="rounded-lg bg-surface-container-low p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Risk</p>
+                  <p className="mt-1 text-sm font-bold uppercase text-on-surface">{structuredSummary.overview.riskLevel}</p>
+                </div>
+                <div className="rounded-lg bg-surface-container-low p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Current Status</p>
+                  <p className="mt-1 text-sm font-bold text-on-surface">{structuredSummary.overview.currentStatus}</p>
+                </div>
+                <div className="rounded-lg bg-surface-container-low p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Condition</p>
+                  <p className="mt-1 text-sm font-bold text-on-surface">{structuredSummary.overview.primaryCondition}</p>
+                </div>
+              </div>
+
+              <div className="mt-3 rounded-lg border border-error/20 bg-error-container/50 p-3">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-error">Critical Focus</p>
+                <p className="mt-1 text-sm font-semibold text-on-surface">{structuredSummary.overview.keyIssue}</p>
+              </div>
+
+              <div className="mt-5 border-t border-slate-200 pt-5">
+                <div className="mb-4 flex items-center justify-between">
+                  <p className="text-sm font-bold uppercase tracking-widest text-primary">📋 Follow-ups & Actions</p>
+                  <span className="rounded-full bg-primary/10 px-2 py-1 text-xs font-bold text-primary">{structuredSummary.counts.followups}</span>
+                </div>
+
+                <div className="space-y-2">
+                  {Array.isArray(structuredSummary.followups) && structuredSummary.followups.length > 0 ? (
+                    structuredSummary.followups.map((followup) => {
+                      const bgColor = 
+                        followup.priority === 'critical' ? 'bg-error-container/50 border-error/30' :
+                        followup.priority === 'high' ? 'bg-secondary-container/30 border-secondary/20' :
+                        'bg-surface-container-low border-slate-100'
+                      
+                      const priorityColor = 
+                        followup.priority === 'critical' ? 'text-error' :
+                        followup.priority === 'high' ? 'text-secondary' :
+                        'text-slate-600'
+
+                      return (
+                        <div key={followup.id} className={`rounded-lg border p-3 transition-all hover:shadow-md ${bgColor}`}>
+                          <div className="flex items-start gap-3">
+                            <span className="mt-0.5 text-lg">{followup.icon || '•'}</span>
+                            <div className="flex-1">
+                              <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                                <p className="text-xs font-bold uppercase tracking-wide text-slate-400">{followup.category}</p>
+                                <span className={`text-xs font-bold uppercase tracking-wide ${priorityColor}`}>{followup.priority}</span>
+                              </div>
+                              <p className="mt-1.5 text-sm font-semibold text-on-surface">{followup.action}</p>
+                              <p className="mt-0.5 text-xs text-slate-600">{followup.description}</p>
+                              <div className="mt-2 flex flex-col gap-1 text-xs sm:flex-row sm:items-center sm:gap-3">
+                                <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 font-medium text-slate-700">
+                                  ⏱️ {followup.dueTime}
+                                </span>
+                                {followup.details?.frequency && (
+                                  <span className="text-slate-600">Frequency: {followup.details.frequency}</span>
+                                )}
+                                {followup.details?.dose && (
+                                  <span className="text-slate-600">Dose: {followup.details.dose}</span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })
+                  ) : (
+                    <p className="text-sm text-slate-600">No follow-ups scheduled</p>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-lg bg-surface-container-low px-3 py-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500">
+                  Source: {summaryData.source === 'model' ? '🤖 AI Generated' : '📋 Fallback'}
+                </p>
+                {summaryData.reason && <p className="mt-1 text-[10px] italic text-slate-500">{summaryData.reason}</p>}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   )
 }
 

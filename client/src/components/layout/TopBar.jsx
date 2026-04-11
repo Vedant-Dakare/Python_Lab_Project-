@@ -1,3 +1,5 @@
+import useTranslation from '../../hooks/useTranslation'
+
 function TopBar({
   title,
   showSearch,
@@ -7,6 +9,7 @@ function TopBar({
   onNewPatient,
   showNewPatient,
 }) {
+  const { t } = useTranslation()
   return (
     <header className="sticky top-0 z-50 flex w-full items-center justify-between bg-surface-bright/85 px-4 py-3 shadow-[0_4px_20px_rgba(0,0,0,0.04)] backdrop-blur-xl md:px-6 xl:px-8">
       <div className="flex items-center gap-4 md:gap-8">
@@ -27,7 +30,7 @@ function TopBar({
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
             <input
               className="w-[clamp(16rem,26vw,24rem)] rounded-full border-none bg-surface-container-low py-2 pl-10 pr-6 text-sm transition-all focus:ring-2 focus:ring-primary/20"
-              placeholder="Search patients, charts, or labs..."
+              placeholder={t('topBar.search')}
               type="text"
             />
           </div>
@@ -41,7 +44,7 @@ function TopBar({
             onClick={onNewPatient}
             className="rounded-lg bg-primary px-3 py-2 text-xs font-semibold uppercase tracking-wide text-white md:hidden"
           >
-            New Patient
+            {t('topBar.newPatient')}
           </button>
         ) : null}
 
@@ -51,7 +54,7 @@ function TopBar({
           className="inline-flex items-center gap-1 rounded-lg bg-surface-container-low px-3 py-2 text-xs font-semibold uppercase tracking-wide text-primary transition-colors hover:bg-surface-container"
         >
           <span className="material-symbols-outlined text-base">chat</span>
-          {isAiOpen ? 'Hide AI' : 'Show AI'}
+          {isAiOpen ? t('topBar.hideAi') : t('topBar.showAi')}
         </button>
 
         <div className="hidden items-center gap-2 md:flex">

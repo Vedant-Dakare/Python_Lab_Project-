@@ -7,6 +7,8 @@ import TopBar from './components/layout/TopBar'
 import NewPatientForm from './components/patient/NewPatientForm'
 import PatientsListPanel from './components/patient/PatientsListPanel'
 import { getPatientById } from './services/patientApi'
+import { LanguageProvider } from './contexts/LanguageContext'
+import useTranslation from './hooks/useTranslation'
 
 const VIEW = {
   DASHBOARD: 'dashboard',
@@ -15,7 +17,8 @@ const VIEW = {
   HANDOFFS: 'handoffs',
 }
 
-function App() {
+function AppContent() {
+  const { t } = useTranslation()
   const [activeView, setActiveView] = useState(VIEW.PATIENTS)
     const [isAiOpen, setIsAiOpen] = useState(false)
   const [selectedPatient, setSelectedPatient] = useState(null)
@@ -79,10 +82,10 @@ function App() {
           <TopBar
             title={
               activeView === VIEW.NEW_PATIENT
-                ? 'Register New Patient'
+                ? t('views.registerPatient')
                 : activeView === VIEW.HANDOFFS
-                  ? 'ShiftGuard Handoffs'
-                  : 'ClinicalPlayground'
+                  ? t('views.handoffs')
+                  : t('views.dashboard')
             }
             showSearch={activeView !== VIEW.NEW_PATIENT}
             onBack={
@@ -129,6 +132,14 @@ function App() {
 
       {activeView === VIEW.DASHBOARD ? <AiAssistantPanel isOpen={isAiOpen} /> : null}
     </div>
+  )
+}
+
+function App() {
+  return (
+    <LanguageProvider>
+      <AppContent />
+    </LanguageProvider>
   )
 }
 

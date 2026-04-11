@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createPatient } from '../../services/patientApi'
+import useTranslation from '../../hooks/useTranslation'
 
 const initialFormState = {
   fullName: '',
@@ -12,6 +13,7 @@ const initialFormState = {
 }
 
 function NewPatientForm({ onCancel, onSaved }) {
+  const { t } = useTranslation()
   const [form, setForm] = useState(initialFormState)
   const [previousHistoryFile, setPreviousHistoryFile] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
@@ -104,7 +106,7 @@ function NewPatientForm({ onCancel, onSaved }) {
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
             <div className="flex flex-col gap-1.5 md:col-span-4">
-              <label className="px-1 text-xs font-semibold text-on-surface">Full Name</label>
+              <label className="px-1 text-xs font-semibold text-on-surface">{t('newPatientForm.firstName')}</label>
               <input
                 value={form.fullName}
                 onChange={(event) => updateField('fullName', event.target.value)}
@@ -115,12 +117,12 @@ function NewPatientForm({ onCancel, onSaved }) {
               />
             </div>
             <div className="flex flex-col gap-1.5 md:col-span-2">
-              <label className="px-1 text-xs font-semibold text-on-surface">Age</label>
+              <label className="px-1 text-xs font-semibold text-on-surface">{t('newPatientForm.age')}</label>
               <input
                 value={form.age}
                 onChange={(event) => updateField('age', event.target.value)}
                 className="w-full rounded-lg border-none bg-surface-container-low px-4 py-3 transition-all focus:bg-surface-container-lowest focus:ring-2 focus:ring-primary-fixed"
-                placeholder="Years"
+                placeholder={t('newPatientForm.age')}
                 type="number"
                 min="0"
                 required
@@ -129,7 +131,7 @@ function NewPatientForm({ onCancel, onSaved }) {
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label className="px-1 text-xs font-semibold text-on-surface">Gender</label>
+            <label className="px-1 text-xs font-semibold text-on-surface">{t('newPatientForm.gender')}</label>
             <div className="grid grid-cols-3 gap-2 rounded-xl bg-surface-container-low p-1.5">
               {['male', 'female', 'other'].map((genderOption) => (
                 <button
@@ -274,7 +276,7 @@ function NewPatientForm({ onCancel, onSaved }) {
           className="flex items-center justify-center gap-2 rounded-xl bg-blue-900 px-6 py-2.5 text-white shadow-lg shadow-blue-900/20 transition-transform duration-150 hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <span className="material-symbols-outlined">save</span>
-          <span className="text-xs font-medium uppercase tracking-wide">{isSaving ? 'Saving...' : 'Save Patient'}</span>
+          <span className="text-xs font-medium uppercase tracking-wide">{isSaving ? `${t('common.loading')}...` : t('newPatientForm.save')}</span>
         </button>
       </nav>
     </div>

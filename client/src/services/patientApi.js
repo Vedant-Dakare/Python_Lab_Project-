@@ -108,3 +108,20 @@ export async function addPatientLab(patientId, payload) {
 
   return data
 }
+
+export async function generatePatientSummary(patientId) {
+  const response = await fetch(`${API_BASE_URL}/patients/${patientId}/generate-summary`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  })
+
+  const data = await response.json().catch(() => ({ message: 'Unexpected server response' }))
+
+  if (!response.ok) {
+    throw new Error(data.message || 'Failed to generate summary')
+  }
+
+  return data
+}

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { listPatients } from '../../services/patientApi'
+import useTranslation from '../../hooks/useTranslation'
 
 function getInitials(name) {
   if (!name) return 'PT'
@@ -60,6 +61,7 @@ function latestVitals(patient) {
 }
 
 function PatientsListPanel({ refreshKey, onOpenPatient, onNewPatient }) {
+  const { t } = useTranslation()
   const [patients, setPatients] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -101,7 +103,7 @@ function PatientsListPanel({ refreshKey, onOpenPatient, onNewPatient }) {
         <div className="flex flex-1 items-center gap-4">
           <div className="relative w-full max-w-96">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
-            <input className="w-full rounded-lg border-none bg-surface-container-low py-2 pl-10 pr-4 text-sm placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20" placeholder="Search patients, wards, or clinicians..." type="text" />
+            <input className="w-full rounded-lg border-none bg-surface-container-low py-2 pl-10 pr-4 text-sm placeholder:text-slate-400 focus:ring-2 focus:ring-primary/20" placeholder={t('patientList.search')} type="text" />
           </div>
         </div>
         <div className="flex items-center gap-4">
@@ -195,9 +197,9 @@ function PatientsListPanel({ refreshKey, onOpenPatient, onNewPatient }) {
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50 text-[10px] font-bold uppercase tracking-widest text-slate-500">
-                  <th className="px-6 py-4 font-bold">Patient Name</th>
-                  <th className="px-6 py-4 font-bold">Age / Ward / Bed</th>
-                  <th className="px-6 py-4 font-bold">Risk Level</th>
+                  <th className="px-6 py-4 font-bold">{t('patientList.name')}</th>
+                  <th className="px-6 py-4 font-bold">{t('patientList.age')}</th>
+                  <th className="px-6 py-4 font-bold">{t('patientList.riskLevel')}</th>
                   <th className="px-6 py-4 font-bold">Latest Vitals</th>
                   <th className="px-6 py-4 font-bold">Status</th>
                   <th className="px-6 py-4 text-center font-bold">Trend</th>

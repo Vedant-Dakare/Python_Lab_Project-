@@ -1,7 +1,7 @@
 function AiAssistantPanel({ isOpen }) {
   return (
     <aside
-      className={`fixed right-0 top-0 z-[60] h-screen w-full max-w-[420px] flex-col border-l-0 bg-white shadow-[-8px_0_32px_rgba(0,0,0,0.03)] transition-transform duration-300 xl:static xl:flex xl:translate-x-0 ${
+      className={`fixed right-0 top-0 z-[60] h-dvh w-full max-w-[360px] flex-col border-l border-slate-100 bg-white shadow-[-8px_0_24px_rgba(0,0,0,0.03)] transition-transform duration-300 xl:static xl:flex xl:max-w-[350px] xl:translate-x-0 2xl:max-w-[370px] ${
         isOpen ? 'translate-x-0 flex' : 'translate-x-full hidden xl:hidden'
       }`}
     >
@@ -11,7 +11,7 @@ function AiAssistantPanel({ isOpen }) {
             <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>auto_awesome</span>
           </div>
           <div>
-            <h2 className="text-xl font-black tracking-tight text-primary">ShiftCare AI</h2>
+            <h2 className="font-headline text-xl font-black tracking-tight text-primary">ShiftCare AI</h2>
             <p className="text-[10px] font-bold uppercase tracking-widest text-primary">Always Active Assistant</p>
           </div>
         </div>

@@ -11,7 +11,8 @@
 
   body {
     margin: 0;
-    font-family: Inter, sans-serif;
+    min-height: 100dvh;
+    font-family: 'Plus Jakarta Sans', sans-serif;
     background-color: #f7f9fb;
     color: #191c1e;
     text-rendering: optimizeLegibility;

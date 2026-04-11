@@ -5,7 +5,7 @@ from agents.extractor import run_extractor, calculate_trends
 from engines.news2 import calculate_news2
 from engines.risk_score import calculate_risk_score
 from db.ingest import embed_and_store
-from datetime import datetime
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/analyze", tags=["analyze"])
 
@@ -50,7 +50,7 @@ async def analyze_note(req: AnalyzeRequest):
             text=req.note,
             note_type=req.note_type,
             author_role=req.author_role,
-            timestamp=datetime.utcnow().isoformat(),
+            timestamp=datetime.now(timezone.utc).isoformat(),
         )
 
         # Step 4: NEWS2 from extracted vitals snapshot

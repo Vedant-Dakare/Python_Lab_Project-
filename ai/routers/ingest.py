@@ -2,7 +2,7 @@
 from fastapi import APIRouter, HTTPException
 from schemas.chat import IngestRequest
 from db.ingest import embed_and_store
-from datetime import datetime
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
@@ -17,7 +17,7 @@ async def ingest_note(req: IngestRequest):
     with strict patient_id metadata.
     """
     try:
-        timestamp = req.timestamp or datetime.utcnow().isoformat()
+        timestamp = req.timestamp or datetime.now(timezone.utc).isoformat()
 
         chunk_ids = embed_and_store(
             patient_id=req.patient_id,

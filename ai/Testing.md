@@ -35,7 +35,7 @@ pip install pytest pytest-asyncio httpx
 
 # Copy env file
 cp .env.example .env
-# Fill in your OPENAI_API_KEY and AI_INTERNAL_KEY in .env
+# Fill in your GEMINI_API_KEY and AI_INTERNAL_KEY in .env
 ```
 
 ---
@@ -85,7 +85,7 @@ pytest tests/test_news2.py tests/test_dispatcher.py tests/test_risk_score.py -v
 ## 3. Integration Tests — Mocked LLM, No API Key Needed
 
 These test the full FastAPI request/response cycle with all external
-dependencies (OpenAI, ChromaDB) mocked out.
+dependencies (Gemini, ChromaDB) mocked out.
 
 ```bash
 pytest tests/test_api.py -v
@@ -128,12 +128,12 @@ pytest tests/ --cov=. --cov-report=term-missing --ignore=tests/test_api.py
 
 ---
 
-## 5. Manual E2E Testing — Real OpenAI API Key Required
+## 5. Manual E2E Testing — Real Gemini API Key Required
 
 Start the server first:
 
 ```bash
-# Make sure .env has real OPENAI_API_KEY and AI_INTERNAL_KEY
+# Make sure .env has real GEMINI_API_KEY and AI_INTERNAL_KEY
 uvicorn main:app --reload --port 8000
 ```
 
@@ -346,8 +346,8 @@ node src/tests/ai.service.test.js
 | `401 Unauthorized` | Wrong or missing `x-internal-key` | Match `AI_INTERNAL_KEY` exactly in both `.env` files |
 | `422 Unprocessable Entity` | Request body missing required field | Check `patient_id` and `note` are both in request body |
 | `chromadb.errors.InvalidCollectionException` | ChromaDB not initialised | Server must start via `uvicorn main:app` (lifespan runs init_chroma) |
-| `openai.AuthenticationError` | Wrong or missing `OPENAI_API_KEY` | Check `.env` has real key; `source venv/bin/activate` before running |
-| `ModuleNotFoundError: No module named 'langchain_openai'` | Packages not installed | Run `pip install -r requirements.txt` inside activated venv |
+| `google.api_core.exceptions.Unauthenticated` | Wrong or missing `GEMINI_API_KEY` | Check `.env` has real key; activate venv before running |
+| `ModuleNotFoundError: No module named 'langchain_google_genai'` | Packages not installed | Run `pip install -r requirements.txt` inside activated venv |
 | `verified: false` in response | Hallucination guard triggered | Normal safety behavior — the answer was blocked correctly |
 | Empty `sources` in `/ask` | Note not ingested first | Run `/ingest` for the patient before calling `/ask` |
 

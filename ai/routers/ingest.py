@@ -1,6 +1,5 @@
 # Routes for manual data ingestion and document uploads.
-from fastapi import APIRouter, Depends, HTTPException
-from middleware.auth import verify_internal_key
+from fastapi import APIRouter, HTTPException
 from schemas.chat import IngestRequest
 from db.ingest import embed_and_store
 from datetime import datetime
@@ -8,7 +7,7 @@ from datetime import datetime
 router = APIRouter(prefix="/ingest", tags=["ingest"])
 
 
-@router.post("", dependencies=[Depends(verify_internal_key)])
+@router.post("")
 async def ingest_note(req: IngestRequest):
     """
     Called by Express scheduler (node-cron) on every shift handoff

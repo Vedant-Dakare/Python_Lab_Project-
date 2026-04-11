@@ -7,8 +7,25 @@ Does NOT let the LLM invent prose — it only formats pre-extracted data.
 
 import os
 import json
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
+from agents.gemini_guard import ensure_quota_open, register_llm_exception
+
+
+def _render_timeline_table(formatted: list[dict]) -> str:
+    lines = [
+        "| Date | Time | Type | Event | Author |",
+        "|------|------|------|-------|--------|",
+    ]
+    for row in formatted:
+        lines.append(
+            f"| {row.get('date', '') or '—'} | "
+            f"{row.get('time', '') or '—'} | "
+            f"{row.get('type', '') or '—'} | "
+            f"{row.get('event', '') or '—'} | "
+            f"{row.get('author', '') or '—'} |"
+        )
+    return "\n".join(lines)
 
 
 TIMELINE_PROMPT = ChatPromptTemplate.from_messages([
@@ -61,12 +78,20 @@ def generate_timeline(structured_events: list[dict]) -> str:
             "author":      e.get("author_role", ""),
         })
 
-    llm = ChatOpenAI(
-        model="gpt-4o-mini",   # cheaper model — this is just formatting
-        temperature=0,
-        openai_api_key=os.getenv("OPENAI_API_KEY"),
-    )
+    try:
+        ensure_quota_open()
+        llm = ChatGoogleGenerativeAI(
+            model="gemini-2.0-flash",   # cheaper model — this is just formatting
+            temperature=0,
+            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+        )
+        chain = TIMELINE_PROMPT | llm
+        response = chain.invoke({"events": json.dumps(formatted, indent=2)})
+        content = (response.content or "").strip()
+        if content:
+            return content
+    except Exception as exc:
+        register_llm_exception(exc)
+        pass
 
-    chain = TIMELINE_PROMPT | llm
-    response = chain.invoke({"events": json.dumps(formatted, indent=2)})
-    return response.content.strip()
+    return _render_timeline_table(formatted)

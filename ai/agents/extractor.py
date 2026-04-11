@@ -5,10 +5,11 @@ Turns messy nurse/doctor notes into strict structured JSON.
 """
 
 import os
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
-from langchain.output_parsers import PydanticOutputParser
+from langchain_core.output_parsers import PydanticOutputParser
 from schemas.extraction import ClinicalExtraction
+from agents.gemini_guard import ensure_quota_open, register_llm_exception
 import pandas as pd
 
 
@@ -119,31 +120,37 @@ def run_extractor(note: str) -> tuple[ClinicalExtraction, bool]:
     Returns (ClinicalExtraction, verified: bool).
     verified=False means the guard caught a potential hallucination.
     """
-    llm = ChatOpenAI(
-        model="gpt-4o",
-        temperature=0,
-        openai_api_key=os.getenv("OPENAI_API_KEY"),
-    )
+    try:
+        ensure_quota_open()
 
-    # Step 1: Extract
-    chain = EXTRACTION_PROMPT | llm | parser
-    extraction: ClinicalExtraction = chain.invoke({
-        "note": note,
-        "format_instructions": parser.get_format_instructions(),
-    })
-
-    # Step 2: Verify with a cheap model
-    verify_llm = ChatOpenAI(
-        model="gpt-4o-mini",
-        temperature=0,
-        openai_api_key=os.getenv("OPENAI_API_KEY"),
-    )
-    verify_result = verify_llm.invoke(
-        VERIFY_PROMPT.format(
-            extracted=extraction.model_dump_json(indent=2),
-            note=note,
+        llm = ChatGoogleGenerativeAI(
+            model="gemini-2.0-flash",
+            temperature=0,
+            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
         )
-    )
-    verified = verify_result.content.strip().upper() == "PASS"
 
-    return extraction, verified
+        # Step 1: Extract
+        chain = EXTRACTION_PROMPT | llm | parser
+        extraction: ClinicalExtraction = chain.invoke({
+            "note": note,
+            "format_instructions": parser.get_format_instructions(),
+        })
+
+        # Step 2: Verify with a cheap model
+        ensure_quota_open()
+        verify_llm = ChatGoogleGenerativeAI(
+            model="gemini-2.0-flash",
+            temperature=0,
+            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+        )
+        verify_result = verify_llm.invoke(
+            VERIFY_PROMPT.format(
+                extracted=extraction.model_dump_json(indent=2),
+                note=note,
+            )
+        )
+        verified = verify_result.content.strip().upper() == "PASS"
+        return extraction, verified
+    except Exception as exc:
+        register_llm_exception(exc)
+        raise

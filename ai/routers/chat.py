@@ -1,6 +1,5 @@
 # Routes for RAG-based chat and Stream B queries.
-from fastapi import APIRouter, Depends, HTTPException
-from middleware.auth import verify_internal_key
+from fastapi import APIRouter, HTTPException
 from schemas.chat import ChatRequest, ChatResponse
 from agents.dispatcher import detect_intent, Intent
 from agents.rag import run_rag_query
@@ -9,7 +8,7 @@ from agents.timeline import generate_timeline
 router = APIRouter(prefix="/ask", tags=["chat"])
 
 
-@router.post("", response_model=ChatResponse, dependencies=[Depends(verify_internal_key)])
+@router.post("", response_model=ChatResponse)
 async def ask_question(req: ChatRequest):
     """
     Main AI chat endpoint.

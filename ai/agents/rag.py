@@ -10,10 +10,11 @@ Hallucination is prevented by:
 """
 
 import os
-from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.prompts import ChatPromptTemplate
 from schemas.chat import ChatResponse, SourceChunk, ChatMessage
 from db.ingest import retrieve_for_patient
+from agents.gemini_guard import ensure_quota_open, register_llm_exception
 
 
 # ── RAG answer prompt ─────────────────────────────────────────────────────────
@@ -90,26 +91,32 @@ def run_rag_query(
             messages.append((msg.role, msg.content))
 
     # Step 4: Get answer from LLM
-    llm = ChatOpenAI(
-        model="gpt-4o",
-        temperature=0,
-        openai_api_key=os.getenv("OPENAI_API_KEY"),
-    )
+    try:
+        ensure_quota_open()
+        llm = ChatGoogleGenerativeAI(
+            model="gemini-2.0-flash",
+            temperature=0,
+            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+        )
 
-    chain = RAG_PROMPT | llm
-    response = chain.invoke({"context": context, "question": query})
-    answer = response.content.strip()
+        chain = RAG_PROMPT | llm
+        response = chain.invoke({"context": context, "question": query})
+        answer = response.content.strip()
 
-    # Step 5: Verify
-    verify_llm = ChatOpenAI(
-        model="gpt-4o-mini",
-        temperature=0,
-        openai_api_key=os.getenv("OPENAI_API_KEY"),
-    )
-    verify_result = verify_llm.invoke(
-        VERIFY_PROMPT.format(answer=answer, context=context)
-    )
-    verified = verify_result.content.strip().upper() == "PASS"
+        # Step 5: Verify
+        ensure_quota_open()
+        verify_llm = ChatGoogleGenerativeAI(
+            model="gemini-2.0-flash",
+            temperature=0,
+            google_api_key=os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"),
+        )
+        verify_result = verify_llm.invoke(
+            VERIFY_PROMPT.format(answer=answer, context=context)
+        )
+        verified = verify_result.content.strip().upper() == "PASS"
+    except Exception as exc:
+        register_llm_exception(exc)
+        raise
 
     # If verification fails, return the fallback — never the unverified answer
     if not verified:

@@ -1,65 +1,94 @@
-# Scripts to clean, chunk, and embed data into the vector store.
-"""
-NEWS2 — National Early Warning Score v2
-Royal College of Physicians, 2017.
-Pure arithmetic — no LLM involved.
-Score >= 7 → emergency response.
-Score 5-6  → urgent review.
-Score 1-4  → low-medium risk.
-"""
+# Scripts to clean, chunk, and store/retrieve data in ChromaDB.
+import uuid
+from typing import Any
 
-from schemas.patient import VitalsSnapshot
+from db.chroma_client import get_collection
 
 
-def calculate_news2(vitals: VitalsSnapshot) -> int:
-    score = 0
+def chunk_text(text: str, chunk_size: int = 500, overlap: int = 80) -> list[str]:
+    """Simple overlapping character chunker for clinical notes."""
+    clean = (text or "").strip()
+    if not clean:
+        return []
 
-    # Respiratory rate
-    rr = vitals.rr
-    if rr is not None:
-        if rr <= 8 or rr >= 25:    score += 3
-        elif 21 <= rr <= 24:       score += 2
-        elif 9 <= rr <= 11:        score += 1
-        # 12–20 = 0
+    if chunk_size <= 0:
+        chunk_size = 500
+    if overlap < 0:
+        overlap = 0
+    if overlap >= chunk_size:
+        overlap = max(0, chunk_size // 4)
 
-    # SpO2
-    spo2 = vitals.spo2
-    if spo2 is not None:
-        if spo2 <= 91:             score += 3
-        elif 92 <= spo2 <= 93:     score += 2
-        elif 94 <= spo2 <= 95:     score += 1
-        # >= 96 = 0
+    chunks: list[str] = []
+    step = chunk_size - overlap
+    start = 0
 
-    # Systolic BP
-    sbp = vitals.bp_systolic
-    if sbp is not None:
-        if sbp <= 90 or sbp >= 220: score += 3
-        elif 91 <= sbp <= 100:      score += 2
-        elif 101 <= sbp <= 110:     score += 1
-        # 111–219 = 0
+    while start < len(clean):
+        end = min(start + chunk_size, len(clean))
+        piece = clean[start:end].strip()
+        if piece:
+            chunks.append(piece)
+        if end >= len(clean):
+            break
+        start += step
 
-    # Heart rate
-    hr = vitals.hr
-    if hr is not None:
-        if hr <= 40 or hr >= 131:  score += 3
-        elif 111 <= hr <= 130:     score += 2
-        elif 41 <= hr <= 50 or 91 <= hr <= 110: score += 1
-        # 51–90 = 0
-
-    # Temperature
-    temp = vitals.temp
-    if temp is not None:
-        if temp <= 35.0:           score += 3
-        elif 35.1 <= temp <= 36.0: score += 1
-        elif 38.1 <= temp <= 39.0: score += 1
-        elif temp >= 39.1:         score += 2
-        # 36.1–38.0 = 0
-
-    return score
+    return chunks
 
 
-def news2_risk_label(score: int) -> str:
-    if score >= 7:   return "critical"
-    elif score >= 5: return "urgent"
-    elif score >= 1: return "info"
-    return "stable"
+def embed_and_store(
+    patient_id: str,
+    text: str,
+    note_type: str,
+    author_role: str,
+    timestamp: str,
+) -> list[str]:
+    """Chunk a note and store in Chroma with strict patient metadata."""
+    chunks = chunk_text(text)
+    if not chunks:
+        return []
+
+    ids = [str(uuid.uuid4()) for _ in chunks]
+    metadatas = [
+        {
+            "patient_id": patient_id,
+            "note_type": note_type,
+            "author_role": author_role,
+            "timestamp": timestamp,
+        }
+        for _ in chunks
+    ]
+
+    collection = get_collection()
+    collection.add(ids=ids, documents=chunks, metadatas=metadatas)
+    return ids
+
+
+def retrieve_for_patient(patient_id: str, query: str, k: int = 4) -> list[dict[str, Any]]:
+    """Retrieve top-k chunks for one patient only."""
+    collection = get_collection()
+    result = collection.query(
+        query_texts=[query],
+        n_results=max(1, k),
+        where={"patient_id": patient_id},
+        include=["documents", "metadatas", "distances"],
+    )
+
+    docs = (result.get("documents") or [[]])[0]
+    metas = (result.get("metadatas") or [[]])[0]
+    dists = (result.get("distances") or [[]])[0]
+    ids = (result.get("ids") or [[]])[0]
+
+    rows: list[dict[str, Any]] = []
+    for i, doc in enumerate(docs):
+        meta = metas[i] if i < len(metas) and metas[i] else {}
+        rows.append(
+            {
+                "chunk_id": ids[i] if i < len(ids) else "",
+                "source_text": doc,
+                "timestamp": meta.get("timestamp", ""),
+                "author_role": meta.get("author_role", ""),
+                "note_type": meta.get("note_type", ""),
+                "distance": dists[i] if i < len(dists) else None,
+            }
+        )
+
+    return rows

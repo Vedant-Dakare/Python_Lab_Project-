@@ -57,6 +57,7 @@ config.yml
 *.sqlite3
 chroma/
 chroma_db/
+chroma_store/
 vectorstore/
 vector_store/
 faiss_index/

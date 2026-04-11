@@ -6,6 +6,7 @@ import Sidebar from './components/layout/Sidebar'
 import TopBar from './components/layout/TopBar'
 import NewPatientForm from './components/patient/NewPatientForm'
 import PatientsListPanel from './components/patient/PatientsListPanel'
+import ReferralsContent from './components/referrals/ReferralsContent'
 import { getPatientById } from './services/patientApi'
 import { LanguageProvider } from './contexts/LanguageContext'
 import useTranslation from './hooks/useTranslation'
@@ -15,6 +16,7 @@ const VIEW = {
   PATIENTS: 'patients',
   NEW_PATIENT: 'new_patient',
   HANDOFFS: 'handoffs',
+  REFERRALS: 'referrals',
 }
 
 function AppContent() {
@@ -74,6 +76,7 @@ function AppContent() {
         onOpenDashboard={() => setActiveView(VIEW.DASHBOARD)}
         onOpenPatients={() => setActiveView(VIEW.PATIENTS)}
         onOpenHandoffs={() => setActiveView(VIEW.HANDOFFS)}
+        onOpenReferrals={() => setActiveView(VIEW.REFERRALS)}
         onNewPatient={() => setActiveView(VIEW.NEW_PATIENT)}
       />
 
@@ -85,9 +88,11 @@ function AppContent() {
                 ? t('views.registerPatient')
                 : activeView === VIEW.HANDOFFS
                   ? t('views.handoffs')
-                  : t('views.dashboard')
+                  : activeView === VIEW.REFERRALS
+                    ? t('views.referrals') || 'Patient Referrals'
+                    : t('views.dashboard')
             }
-            showSearch={activeView !== VIEW.NEW_PATIENT}
+            showSearch={activeView !== VIEW.NEW_PATIENT && activeView !== VIEW.REFERRALS}
             onBack={
               activeView === VIEW.NEW_PATIENT || activeView === VIEW.DASHBOARD
                 ? () => setActiveView(VIEW.PATIENTS)
@@ -117,6 +122,8 @@ function AppContent() {
           />
         ) : activeView === VIEW.HANDOFFS ? (
           <HandoffContent />
+        ) : activeView === VIEW.REFERRALS ? (
+          <ReferralsContent onNewReferral={() => {}} />
         ) : (
           <NewPatientForm
             onCancel={() => setActiveView(VIEW.PATIENTS)}

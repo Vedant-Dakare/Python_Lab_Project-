@@ -2,7 +2,7 @@ import { useState } from 'react'
 import useTranslation from '../../hooks/useTranslation'
 import { languageOptions } from '../../data/translations'
 
-function Sidebar({ activeView, onOpenDashboard, onOpenPatients, onOpenHandoffs, onNewPatient }) {
+function Sidebar({ activeView, onOpenDashboard, onOpenPatients, onOpenHandoffs, onOpenReferrals, onNewPatient }) {
   const { t, changeLanguage, language } = useTranslation()
   const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false)
 
@@ -10,6 +10,7 @@ function Sidebar({ activeView, onOpenDashboard, onOpenPatients, onOpenHandoffs, 
     { icon: 'dashboard', label: t('sidebar.dashboard'), view: 'dashboard', onClick: onOpenDashboard },
     { icon: 'group', label: t('sidebar.patients'), view: 'patients', onClick: onOpenPatients },
     { icon: 'swap_horiz', label: t('sidebar.handoffs'), view: 'handoffs', onClick: onOpenHandoffs },
+    { icon: 'send', label: t('sidebar.referrals') || 'Referrals', view: 'referrals', onClick: onOpenReferrals },
   ]
 
   const currentLanguageName = languageOptions.find((opt) => opt.code === language)?.name || 'English'

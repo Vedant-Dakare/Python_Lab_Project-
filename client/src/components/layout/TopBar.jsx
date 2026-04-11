@@ -8,7 +8,7 @@ function TopBar({
   showNewPatient,
 }) {
   return (
-    <header className="sticky top-0 z-50 flex w-full items-center justify-between bg-surface-bright/70 px-4 py-4 shadow-[0_4px_24px_rgba(0,0,0,0.04)] backdrop-blur-xl md:px-8">
+    <header className="sticky top-0 z-50 flex w-full items-center justify-between bg-surface-bright/85 px-4 py-3 shadow-[0_4px_20px_rgba(0,0,0,0.04)] backdrop-blur-xl md:px-6 xl:px-8">
       <div className="flex items-center gap-4 md:gap-8">
         {onBack ? (
           <button
@@ -20,13 +20,13 @@ function TopBar({
           </button>
         ) : null}
 
-        <div className="text-lg font-bold tracking-tighter text-primary">{title}</div>
+        <div className="font-headline text-xl font-bold tracking-tight text-primary">{title}</div>
 
         {showSearch ? (
           <div className="relative hidden lg:block">
             <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-lg text-slate-400">search</span>
             <input
-              className="w-80 rounded-full border-none bg-surface-container-low py-2 pl-10 pr-6 text-sm transition-all focus:ring-2 focus:ring-primary/20"
+              className="w-[clamp(16rem,26vw,24rem)] rounded-full border-none bg-surface-container-low py-2 pl-10 pr-6 text-sm transition-all focus:ring-2 focus:ring-primary/20"
               placeholder="Search patients, charts, or labs..."
               type="text"
             />

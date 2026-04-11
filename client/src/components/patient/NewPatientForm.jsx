@@ -11,8 +11,9 @@ const initialFormState = {
   ward: '',
 }
 
-function NewPatientForm({ onCancel }) {
+function NewPatientForm({ onCancel, onSaved }) {
   const [form, setForm] = useState(initialFormState)
+  const [previousHistoryFile, setPreviousHistoryFile] = useState(null)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -64,7 +65,7 @@ function NewPatientForm({ onCancel }) {
     setSuccess('')
 
     try {
-      await createPatient({
+      const result = await createPatient({
         fullName: form.fullName.trim(),
         age: Number(form.age),
         gender: form.gender,
@@ -76,6 +77,8 @@ function NewPatientForm({ onCancel }) {
 
       setSuccess('Patient registration saved successfully.')
       setForm(initialFormState)
+      setPreviousHistoryFile(null)
+      onSaved?.(result?.data || null)
     } catch (requestError) {
       setError(requestError.message)
     } finally {
@@ -232,13 +235,19 @@ function NewPatientForm({ onCancel }) {
                 <option value="peds">Pediatrics Ward</option>
               </select>
 
-              <div className="relative mt-4 flex-grow overflow-hidden rounded-lg">
-                <img
-                  alt="Hospital Context"
-                  className="h-full w-full object-cover opacity-30 grayscale"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuAfbsOtFbedNOu_4KDHO_pGeV3U1tQvXg4vbign-WfvQlBNixIAc2bTnTIoRFe6q4CRHGwR512ANdlMoNfNO77PkMcgsrUcSGmSNDyUsOYbc7Pue-B_75GSFgFC6odfqK0nXApGDBXxqS358vXwgsmm9DW_zTfHh9hFeyrrEkg8NkV0lPdXBoxvjkB6-BlehjF7ls8b5xgRYsp8Tt9qGn6LXwEJVMVKqC6Z75C1dTQxbYuDqoZ9-u6dkZV2CJCQY-hG8V6yhrBUiLQ"
+              <div className="mt-4 rounded-lg border border-dashed border-slate-300 bg-surface-container-low p-4">
+                <label className="mb-1 block px-1 text-xs font-semibold text-on-surface">Previous History (PDF)</label>
+                <input
+                  type="file"
+                  accept="application/pdf"
+                  onChange={(event) => setPreviousHistoryFile(event.target.files?.[0] || null)}
+                  className="w-full cursor-pointer rounded-lg bg-surface-container-lowest px-3 py-2 text-xs text-slate-600 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-white"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-white to-transparent" />
+                <p className="mt-2 text-[11px] text-slate-500">
+                  {previousHistoryFile
+                    ? `Selected: ${previousHistoryFile.name}`
+                    : 'Upload previous treatment records shared by doctor (PDF only).'}
+                </p>
               </div>
             </div>
           </section>
@@ -248,7 +257,7 @@ function NewPatientForm({ onCancel }) {
         {success ? <p className="text-sm font-medium text-on-tertiary-container">{success}</p> : null}
       </form>
 
-      <nav className="pb-safe fixed bottom-0 left-0 z-50 flex w-full items-center justify-around rounded-t-2xl bg-white/70 px-6 py-4 shadow-[0_-4px_24px_rgba(0,0,0,0.04)] backdrop-blur-xl">
+      <nav className="pb-safe fixed bottom-0 left-0 z-50 flex w-full items-center justify-around rounded-t-2xl bg-white px-6 py-4 shadow-[0_-4px_24px_rgba(0,0,0,0.04)]">
         <button
           type="button"
           onClick={onCancel}

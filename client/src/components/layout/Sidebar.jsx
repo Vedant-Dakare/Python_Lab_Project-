@@ -1,36 +1,43 @@
-import { navItems } from '../../data/dashboardData'
+function Sidebar({ activeView, onOpenDashboard, onOpenPatients, onOpenHandoffs, onNewPatient }) {
+  const navItems = [
+    { icon: 'dashboard', label: 'Dashboard', view: 'dashboard', onClick: onOpenDashboard },
+    { icon: 'group', label: 'Patients', view: 'patients', onClick: onOpenPatients },
+    { icon: 'swap_horiz', label: 'Handoffs', view: 'handoffs', onClick: onOpenHandoffs },
+    { icon: 'notifications_active', label: 'Alerts' },
+    { icon: 'description', label: 'Reports' },
+  ]
 
-function Sidebar({ onNewPatient }) {
   return (
-    <aside className="hidden h-screen w-20 flex-col border-r-0 bg-white py-6 shadow-[8px_0_32px_rgba(0,0,0,0.02)] transition-all duration-300 md:flex xl:w-64">
-      <div className="mb-10 flex items-center gap-3 px-6">
+    <aside className="hidden h-dvh w-[84px] flex-col border-r border-slate-100 bg-white py-5 shadow-[8px_0_24px_rgba(0,0,0,0.02)] transition-all duration-300 md:flex xl:w-56">
+      <div className="mb-8 flex items-center gap-3 px-5 xl:px-6">
         <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-container text-white">
           <span className="material-symbols-outlined" style={{ fontVariationSettings: "'FILL' 1" }}>medical_services</span>
         </div>
         <div className="hidden xl:block">
-          <h1 className="text-lg font-bold leading-tight tracking-tighter text-primary">Clinical Workspace</h1>
+          <h1 className="font-headline text-xl font-bold leading-tight tracking-tight text-primary">Clinical Workspace</h1>
           <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">V1.2.4-Alpha</p>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-2 px-3">
+      <nav className="flex-1 space-y-2 px-2 xl:px-3">
         {navItems.map((item) => (
-          <a
+          <button
             key={item.label}
+            type="button"
+            onClick={item.onClick}
             className={`group flex items-center gap-4 rounded-r-full px-4 py-3 transition-all duration-200 ${
-              item.active
+              activeView === item.view
                 ? 'bg-surface-container-low text-primary'
                 : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
             }`}
-            href="#"
           >
             <span className="material-symbols-outlined">{item.icon}</span>
             <span className="hidden text-[13px] font-semibold uppercase tracking-wide xl:block">{item.label}</span>
-          </a>
+          </button>
         ))}
       </nav>
 
-      <div className="mt-auto space-y-4 px-6">
+      <div className="mt-auto space-y-4 px-4 xl:px-6">
         <button
           type="button"
           onClick={onNewPatient}
